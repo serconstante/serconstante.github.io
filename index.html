@@ -1591,13 +1591,13 @@ function renderHoy(){
     ${S.logs[28]?`<button class="btn" id="verdip">🎓 Ver mi diploma</button>`:""}
     ${pend.length?`<div class="card"><span class="tag">Todavía podés</span><h2>${S.logs[28]?"Completar lo que te quedó":"Hacer el test final"}</h2>
     <p class="small">${S.logs[28]?`Te ${pend.length>1?"quedaron":"quedó"} ${pend.length} día${pend.length>1?"s":""} sin cargar. Si querés, los podés hacer ahora, a tu ritmo.`:`El reto terminó, pero la app sigue abierta para vos. Hacé el test final (día 28) para ver cuánto avanzaste y desbloquear tu diploma 🎓. Y si querés, completá los días que te quedaron.`}</p>
-    <button class="btn" id="verpend">${S.logs[28]?"Ver mis días pendientes":"Hacer el test final"}</button></div>`:""}
+    ${S.logs[28]?"":`<button class="btn" id="hacertest">🏁 Hacer el test final</button>`}
+    ${pend.filter(x=>x!==28).length?`<button class="btn ${S.logs[28]?"":"ghost"}" id="verpend" style="margin-top:8px">📅 Completar mis días pendientes (${pend.filter(x=>x!==28).length})</button>`:""}</div>`:""}
     <div class="card"><span class="tag">🔁 Seguí cuando quieras</span><h2>Empezá otra vuelta de 28 días</h2>
     <p class="small">Arrancás desde el día 1, con el formato nuevo: 4 días de cuerpo completo por semana, 1 día liviano y 2 de descanso. Vas a tu ritmo, cuando quieras. Lo que hiciste ${CICLO?"en la vuelta anterior":"en el reto"} queda guardado.</p>
     <button class="btn ${pend.length&&!S.logs[28]?"ghost":""}" id="nuevavuelta">🔁 Empezar una nueva vuelta</button></div>
     <div class="card"><span class="tag">Y ahora</span><p class="small">Los juegos de <b>Mente</b> siguen todos los días en «Mis programas».</p></div>`;
-  if(fin&&!S.diaElegido&&!S.logs[28]) DIA=28;
-  if(!S.diaElegido) DIA=S.logs[hoyN]&&pend.length?pend[0]:hoyN;
+  if(!S.diaElegido) DIA=fin&&pend.length?pend[0]:S.logs[hoyN]&&pend.length?pend[0]:hoyN;
   const sel=pend.length>1||(pend.length===1&&pend[0]!==hoyN)?`<div class="card"><span class="tag">Tus días</span><h2>${fin?"El reto terminó: completá lo que quieras":`Hoy toca el día ${hoyN}`}</h2>
     <p class="small">${pend.filter(x=>x!==hoyN).length?`Tenés pendiente${pend.filter(x=>x!==hoyN).length>1?"s":""} ${pend.filter(x=>x!==hoyN).map(x=>"el día "+x).join(", ")}. `:""}Elegí qué hacer hoy: ${CICLO||fin?"ponerte al día":"ponerte al día con el grupo"}, completar lo que quedó, o dejarlo pendiente y seguir. Cualquier opción vale: lo que cuenta es lo que elegís y sostenés hoy.</p>
     ${fin?`<button class="tbtn" id="volverfin" style="margin-bottom:8px">← Volver al cierre del reto (diploma y nueva vuelta)</button>`:""}<div class="row">${pend.map(x=>`<button class="tbtn ${x===DIA?"run":""}" data-dia="${x}">Día ${x}${x===hoyN?(fin?" (test final)":" (hoy)"):""}</button>`).join("")}</div></div>`:"";
@@ -2009,7 +2009,8 @@ document.addEventListener("click",async e=>{
     if(!o.estrellas&&!o.texto){S.opOk=false;return}
     S.busy=true;render();try{await setDoc(doc(db,"usuarios",S.tel),{opinion:o},{merge:true});S.perfil.opinion=o;S.op={...o};S.opOk=true}catch(e){alert("No se pudo guardar. Probá de nuevo.")}S.busy=false;return render()}
   if(b.id==="verdip"){S.diploma=true;scrollTo({top:0});return render()}
-  if(b.id==="verpend"){S.verPend=true;scrollTo({top:0});return render()}
+  if(b.id==="verpend"){S.verPend=true;S.diaElegido=false;scrollTo({top:0});return render()}
+  if(b.id==="hacertest"){S.verPend=true;DIA=28;S.diaElegido=true;S.draft=null;scrollTo({top:0});return render()}
   if(b.id==="volverfin"){if(T.start)return;S.verPend=false;S.diaElegido=false;S.draft=null;scrollTo({top:0});return render()}
   if(b.id==="nuevavuelta"){if(T.start)return;if(!confirm("¿Empezar una nueva vuelta de 28 días desde hoy? Lo que ya hiciste queda guardado."))return;
     const c={n:(CICLO?.n||1)+1,inicio:hoyAR()};b.disabled=true;
