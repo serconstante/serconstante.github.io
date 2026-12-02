@@ -1394,7 +1394,8 @@ const MG={juego:null,dia:null,col:null,sopa:null,sel:null,words:[],ans:[],res:""
 function mgRand(seed){let x=seed*9301+49297;return()=>{x=(x*9301+49297)%233280;return x/233280}}
 function mgMezclar(arr,seed){const r=mgRand(seed),a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function mgNorm(t){return t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-zñ ]/g,"").trim()}
-function mgDia(){return Math.min(Math.max(HOY,1),28)}
+function mgDia(){const h=Math.max(HOY,1);return h<=28?h:((h-1)%28)+1}
+function mgKey(){return Math.max(HOY,1)}
 function mgIniciar(juego){
   const d=mgDia();MG.juego=juego;MG.dia=d;MG.res="";
   if(juego==="frase"){const f=MG_FRASES[(d-1)%MG_FRASES.length];let w=f.split(" ").map((t,i)=>({t,i}));let m=mgMezclar(w,d+7);if(m.every((x,i)=>x.i===i))m=m.reverse();MG.words=m;MG.ans=[];MG.frase=f}
@@ -1430,9 +1431,9 @@ function mgSudoku(d){
   const g=[].concat(...sol);for(const i of sh([...Array(36).keys()])){if(g.filter(Boolean).length<=17)break;const v=g[i];g[i]=0;if(cuenta(g.slice(),2)!==1)g[i]=v}
   return{sol:[].concat(...sol),giv:g.slice(),cur:g.slice(),sel:null}
 }
-function mgHecho(j){const k="d"+mgDia()+"_"+j;return !!(MG.guardado[k]||S.perfil?.mente?.[k])}
+function mgHecho(j){const k="d"+mgKey()+"_"+j;return !!(MG.guardado[k]||S.perfil?.mente?.[k])}
 function mgGuardar(juego,extra){
-  const k="d"+mgDia()+"_"+juego,v={juego,dia:mgDia(),...extra,ts:Date.now()};if(MG.guardado[k])return;MG.guardado[k]=v;
+  const k="d"+mgKey()+"_"+juego,v={juego,dia:mgKey(),...extra,ts:Date.now()};if(MG.guardado[k])return;MG.guardado[k]=v;
   if(S.perfil){S.perfil.mente=S.perfil.mente||{};S.perfil.mente[k]=v}
   try{setDoc(doc(db,"usuarios",S.tel),{mente:{[k]:v}},{merge:true}).catch(()=>{})}catch(e){}
 }
@@ -1576,13 +1577,20 @@ function renderHoy(){
     <p>El martes 3 de noviembre se habilita el día 1. Ese día hacés el test inicial y el primer entrenamiento.</p>
     <p class="muted small">Mientras tanto, prepará tu espacio: una silla firme, una mesa resistente o una mochila con libros, y una botella de agua.</p></div>
     <div class="card"><span class="tag">Primera pregunta</span><p class="quote">${esc(preg(1))}</p><p class="small muted">Pensala estos días. El día 1 la vas a responder acá.</p></div>`;
-  if(HOY>28) return `<div class="done-banner">¡Terminaste el reto! 🎉 Mirá todo lo que hiciste en "Mi recorrido".</div>`;
+  const fin=HOY>28;
   const hoyN=Math.min(HOY,28);
   const pend=Array.from({length:hoyN},(_,i)=>i+1).filter(x=>!S.logs[x]);
+  if(fin&&!S.diaElegido&&!S.draft&&(!pend.length||!S.verPend)) return `<div class="done-banner">¡Terminaste el reto! 🎉 Mirá todo lo que hiciste en "Mi recorrido".</div>
+    ${S.logs[28]?`<button class="btn" id="verdip">🎓 Ver mi diploma</button>`:""}
+    ${pend.length?`<div class="card"><span class="tag">Todavía podés</span><h2>${S.logs[28]?"Completar lo que te quedó":"Hacer el test final"}</h2>
+    <p class="small">${S.logs[28]?`Te ${pend.length>1?"quedaron":"quedó"} ${pend.length} día${pend.length>1?"s":""} sin cargar. Si querés, los podés hacer ahora, a tu ritmo.`:`El reto terminó, pero la app sigue abierta para vos. Hacé el test final (día 28) para ver cuánto avanzaste y desbloquear tu diploma 🎓. Y si querés, completá los días que te quedaron.`}</p>
+    <button class="btn" id="verpend">${S.logs[28]?"Ver mis días pendientes":"Hacer el test final"}</button></div>`:""}
+    <div class="card"><span class="tag">Y ahora</span><p class="small">Los juegos de <b>Mente</b> siguen todos los días en «Mis programas».</p></div>`;
+  if(fin&&!S.diaElegido&&!S.logs[28]) DIA=28;
   if(!S.diaElegido) DIA=S.logs[hoyN]&&pend.length?pend[0]:hoyN;
-  const sel=pend.length>1||(pend.length===1&&pend[0]!==hoyN)?`<div class="card"><span class="tag">Tus días</span><h2>Hoy toca el día ${hoyN}</h2>
+  const sel=pend.length>1||(pend.length===1&&pend[0]!==hoyN)?`<div class="card"><span class="tag">Tus días</span><h2>${fin?"El reto terminó: completá lo que quieras":`Hoy toca el día ${hoyN}`}</h2>
     <p class="small">${pend.filter(x=>x!==hoyN).length?`Tenés pendiente${pend.filter(x=>x!==hoyN).length>1?"s":""} ${pend.filter(x=>x!==hoyN).map(x=>"el día "+x).join(", ")}. `:""}Elegí qué hacer hoy: ponerte al día con el grupo, completar lo que quedó, o dejarlo pendiente y seguir. Cualquier opción vale: lo que cuenta es lo que elegís y sostenés hoy.</p>
-    <div class="row">${pend.map(x=>`<button class="tbtn ${x===DIA?"run":""}" data-dia="${x}">Día ${x}${x===hoyN?" (hoy)":""}</button>`).join("")}</div></div>`:"";
+    <div class="row">${pend.map(x=>`<button class="tbtn ${x===DIA?"run":""}" data-dia="${x}">Día ${x}${x===hoyN?(fin?" (test final)":" (hoy)"):""}</button>`).join("")}</div></div>`:"";
   const p=plan(DIA); const ya=S.logs[DIA];
   if(ya&&!S.draft) return sel+`${(S.nuevos||[]).map(l=>`<div class="nuevo-logro"><b>${l.i}</b>¡Logro desbloqueado! ${esc(l.t)}<br><span class="small" style="font-weight:500">${esc(l.d)}</span></div>`).join("")}<div class="done-banner">✓ Día ${DIA} registrado.${pend.length?"":" ¡Mañana seguimos!"}</div>${S.logs[28]?`<button class="btn" id="verdip">🎓 Ver mi diploma</button>`:""}
    <div class="card"><span class="tag">Frase del día</span><p class="quote">${esc(frase(DIA))}</p></div>
@@ -1991,6 +1999,7 @@ document.addEventListener("click",async e=>{
     if(!o.estrellas&&!o.texto){S.opOk=false;return}
     S.busy=true;render();try{await setDoc(doc(db,"usuarios",S.tel),{opinion:o},{merge:true});S.perfil.opinion=o;S.op={...o};S.opOk=true}catch(e){alert("No se pudo guardar. Probá de nuevo.")}S.busy=false;return render()}
   if(b.id==="verdip"){S.diploma=true;scrollTo({top:0});return render()}
+  if(b.id==="verpend"){S.verPend=true;scrollTo({top:0});return render()}
   if(b.id==="cerrardip"){S.diploma=false;return render()}
   if(b.id==="imprimirdip"){return window.print()}
   if(b.id==="cerrarimp"){S.imprimir=false;return render()}
