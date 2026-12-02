@@ -225,6 +225,7 @@ const SES={
 };
 const TEST=[["Flexiones máximas sin pausa","reps","Todas las que puedas sin parar, con el cuerpo recto de cabeza a talones. Si en el piso no te sale ninguna, hacelas con las manos en la mesa o en la pared."],["Remo máximo (mesa o mochila)","reps","Todas las que puedas sin parar: bajo la mesa con las rodillas flexionadas, o con la mochila (contá un solo brazo). Tirá hasta juntar los omóplatos y bajá lento."],["Sentadillas en 60 segundos","reps","Poné un cronómetro de 1 minuto y contá cuántas hacés bajando hasta tocar apenas una silla con la cola. Si necesitás, frená un segundo y seguí."],["Sentadilla búlgara máxima, pierna más débil","reps","Pie de atrás apoyado en la silla, bajá hasta que la rodilla de atrás quede cerca del piso. Contá las que puedas con la pierna que sentís más débil. Si te cuesta el equilibrio, apoyate en una pared."]];
 function plan(d){
+  if(CICLO&&d>1&&d<28) d=16+((d-2)%12); /* nueva vuelta: todo con el formato nuevo (cuerpo completo, livianos y descansos) */
   const w=Math.ceil(d/7), k=(d-1)%7+1, series=3;
   if(d===1) return {tipo:"test",titulo:"Test inicial + Tren superior A",ses:"A_sup",series:2};
   if(d===28) return {tipo:"testfin",titulo:"Test final y cierre"};
@@ -264,7 +265,7 @@ function ring(done,today,size=120){
 }
 const fmt=t=>{t=Math.max(0,Math.round(t));const m=Math.floor(t/60),x=t%60;return m+":"+String(x).padStart(2,"0")};
 const T={start:0,steps:[],i:0,stepStart:0,restEnd:0,resting:false,iv:null};
-function dKey(){return "sc_prog_"+S.tel+"_"+PROG.id+"_"+DIA}
+function dKey(){return "sc_prog_"+S.tel+"_"+progId()+"_"+DIA}
 function saveLocal(){try{if(S.vista!=="part"||!S.draft||!S.tel)return;const D=S.draft;if(!T.start&&!D.antes&&!D.palabraAntes&&!D.resp&&!Object.values(D.ej||{}).some(x=>(x||[]).some(Boolean))&&!Object.values(D.test||{}).some(Boolean))return;const t=T.start?{start:T.start,steps:T.steps,i:T.i,stepStart:T.stepStart,restEnd:T.restEnd,resting:T.resting,ultimo:T.ultimo||"",blq:T.blq||null,mov:T.mov||null}:null;localStorage.setItem(dKey(),JSON.stringify({draft:S.draft,T:t,ts:Date.now()}))}catch(e){}}
 function loadLocal(){try{const x=JSON.parse(localStorage.getItem(dKey())||"null");if(x&&Date.now()-x.ts<3*864e5)return x}catch(e){}return null}
 function clearLocal(){try{localStorage.removeItem(dKey())}catch(e){}}
@@ -376,7 +377,7 @@ function estiramiento(p){
 function antes(p,d){
   const w=Math.ceil(d/7);
   const rir=["Dejá 3 repeticiones en reserva","Dejá 2 repeticiones en reserva","Dejá 1 repetición en reserva","Última serie hasta el fallo técnico"][w-1]+"";
-  const rirOk=d>=16?"Dejá 2 repeticiones en reserva: terminá cada serie sintiendo que podías hacer 2 más":rir;
+  const rirOk=(d>=16||CICLO)?"Dejá 2 repeticiones en reserva: terminá cada serie sintiendo que podías hacer 2 más":rir;
   const nec=["Ropa cómoda y un espacio de 2 x 2 metros","Una silla firme, sin rueditas","Una botella de agua cerca"];
   if(p.ses&&/sup|^FB/.test(p.ses)) nec.push("Para la espalda: una mesa firme o una mochila con libros o botellas","Una toalla grande y un poste firme, si vas a hacer el remo con toalla");
   if(p.ses==="B_inf") nec.push("Una pared libre para apoyarte en el equilibrio");
@@ -469,12 +470,16 @@ const ini=n=>String(n||"?").split(" ").map(x=>x[0]).join("").slice(0,2).toUpperC
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
 
 /* Día del reto según la fecha de Argentina. ?dia=N lo fuerza para pruebas. */
-function diaDelReto(){
+function diaDelReto(inicio){
   const q=+new URLSearchParams(location.search).get("dia"); if(q>=1&&q<=28) return q;
   const ar=new Date(new Date().toLocaleString("en-US",{timeZone:"America/Argentina/Buenos_Aires"}));
-  const hoy=Date.UTC(ar.getFullYear(),ar.getMonth(),ar.getDate()); const [y,m,d]=PROG.inicio.split("-").map(Number);
+  const hoy=Date.UTC(ar.getFullYear(),ar.getMonth(),ar.getDate()); const [y,m,d]=(inicio||PROG.inicio).split("-").map(Number);
   return Math.floor((hoy-Date.UTC(y,m-1,d))/86400000)+1;
 }
+let CICLO=null; /* vuelta personal: {n, inicio} guardada en usuarios/{tel}.ciclo */
+function progId(){return CICLO?PROG.id+"-v"+CICLO.n:PROG.id}
+function hoyAR(){const a=new Date(new Date().toLocaleString("en-US",{timeZone:"America/Argentina/Buenos_Aires"}));return a.getFullYear()+"-"+String(a.getMonth()+1).padStart(2,"0")+"-"+String(a.getDate()).padStart(2,"0")}
+const HOY_ED=diaDelReto();
 let HOY=diaDelReto();
 let DIA=Math.min(Math.max(HOY,1),28);
 const PRUEBA=new URLSearchParams(location.search).has("dia");
@@ -1319,7 +1324,9 @@ async function cargarParticipante(user){
     S.perfil={nombre:"",edad:""};
   }
   S.cont=c&&c.exists()?c.data():{};
-  S.logs={}; l.forEach(x=>{const v=x.data(); if(v.prog===PROG.id) S.logs[v.d]=v});
+  CICLO=S.perfil.ciclo&&S.perfil.ciclo.inicio?S.perfil.ciclo:null;
+  if(CICLO&&!PRUEBA){HOY=diaDelReto(CICLO.inicio);DIA=Math.min(Math.max(HOY,1),28)}
+  S.logs={}; S.logsAnt=0; l.forEach(x=>{const v=x.data(); if(v.prog===progId()) S.logs[v.d]=v; else if((v.prog||"").startsWith(PROG.id)) S.logsAnt++});
   ENG.load(S.perfil);
   S.vista="part"; S.prog=null; render();
 }
@@ -1394,8 +1401,8 @@ const MG={juego:null,dia:null,col:null,sopa:null,sel:null,words:[],ans:[],res:""
 function mgRand(seed){let x=seed*9301+49297;return()=>{x=(x*9301+49297)%233280;return x/233280}}
 function mgMezclar(arr,seed){const r=mgRand(seed),a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function mgNorm(t){return t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-zñ ]/g,"").trim()}
-function mgDia(){const h=Math.max(HOY,1);return h<=28?h:((h-1)%28)+1}
-function mgKey(){return Math.max(HOY,1)}
+function mgDia(){const h=Math.max(HOY_ED,1);return h<=28?h:((h-1)%28)+1}
+function mgKey(){return Math.max(HOY_ED,1)}
 function mgIniciar(juego){
   const d=mgDia();MG.juego=juego;MG.dia=d;MG.res="";
   if(juego==="frase"){const f=MG_FRASES[(d-1)%MG_FRASES.length];let w=f.split(" ").map((t,i)=>({t,i}));let m=mgMezclar(w,d+7);if(m.every((x,i)=>x.i===i))m=m.reverse();MG.words=m;MG.ans=[];MG.frase=f}
@@ -1530,14 +1537,14 @@ function renderPart(){
   if(S.prog==="ingles") return S.engOk?progBar("Inglés paso a paso")+ENG.page():renderProgramas(done);
   if(S.prog==="cuentas") return progBar("Cuentas del hogar")+renderCuentas();
   if(S.prog==="mente") return progBar("Mente · Juegos para pensar")+`<button class="btn ghost small" id="aprog" style="align-self:flex-start">← Mis programas</button>`+renderMente();
-  const estadoTxt=HOY<1?`Arranca el martes 3 de noviembre`:HOY>28?`Reto terminado`:`Día ${HOY} de 28`;
+  const estadoTxt=HOY<1?`Arranca el martes 3 de noviembre`:HOY>28?(CICLO?`Vuelta ${CICLO.n} terminada`:`Reto terminado`):`Día ${HOY} de 28`+(CICLO?` · vuelta ${CICLO.n}`:"");
   const head=progBar(PROG.nombre)+`<button class="btn ghost small" id="aprog" style="align-self:flex-start">← Mis programas</button>
   <div class="card"><div class="hero">${ring(done,HOY)}<div class="grow"><span class="tag">${esc(PROG.nombre)}</span><h1>${estadoTxt}</h1><p class="muted small">${done.length} días cargados${HOY>=1&&HOY<=28?` · ${28-HOY} por delante`:""}</p></div></div></div>
   <div class="tabs"><button data-tab="hoy" class="${S.tab==="hoy"?"on":""}">Hoy</button><button data-tab="rec" class="${S.tab==="rec"?"on":""}">Mi recorrido</button><button data-tab="con" class="${S.tab==="con"?"on":""}">Consultas${(S.consultas||[]).some(c=>c.respuestas?.length&&!c.leida)?" 🔔":""}</button></div>`;
   return head+(S.tab==="hoy"?renderHoy():S.tab==="con"?renderConsultasPart():renderRecorrido());
 }
 function renderProgramas(done){
-  const sub=HOY<1?`Arranca el martes 3/11 · faltan ${1-HOY} días`:HOY>28?"Terminado":`Día ${HOY} de 28`;
+  const sub=HOY<1?`Arranca el martes 3/11 · faltan ${1-HOY} días`:HOY>28?"Terminado":`Día ${HOY} de 28`+(CICLO?` · vuelta ${CICLO.n}`:"");
   return `<div class="brand"><label class="avatar" for="fotoin" title="Cambiar foto">${S.perfil.foto?`<img src="${S.perfil.foto}" alt="Tu foto">`:esc(ini(S.perfil.nombre))}<span class="cam">📷</span></label><input type="file" id="fotoin" accept="image/*" hidden><div><h1>Hola, ${esc(S.perfil.nombre.split(" ")[0])}</h1><p class="small muted">${S.perfil.foto?"Ser Constante · tus programas":"Tocá el círculo para poner tu foto 📷"}</p></div></div>
   <p class="tag">Cuerpo</p>
   <button class="card prog" id="p28"><div class="hero">${ring(done,HOY,84)}<div class="grow"><h2>${esc(PROG.nombre)}</h2><p class="small muted">${PROG.edicion} · ${sub}</p><span class="chip ok">${HOY<1?"Inscripción confirmada":"En curso"}</span></div></div></button>
@@ -1585,11 +1592,14 @@ function renderHoy(){
     ${pend.length?`<div class="card"><span class="tag">Todavía podés</span><h2>${S.logs[28]?"Completar lo que te quedó":"Hacer el test final"}</h2>
     <p class="small">${S.logs[28]?`Te ${pend.length>1?"quedaron":"quedó"} ${pend.length} día${pend.length>1?"s":""} sin cargar. Si querés, los podés hacer ahora, a tu ritmo.`:`El reto terminó, pero la app sigue abierta para vos. Hacé el test final (día 28) para ver cuánto avanzaste y desbloquear tu diploma 🎓. Y si querés, completá los días que te quedaron.`}</p>
     <button class="btn" id="verpend">${S.logs[28]?"Ver mis días pendientes":"Hacer el test final"}</button></div>`:""}
+    <div class="card"><span class="tag">🔁 Seguí cuando quieras</span><h2>Empezá otra vuelta de 28 días</h2>
+    <p class="small">Arrancás desde el día 1, con el formato nuevo: 4 días de cuerpo completo por semana, 1 día liviano y 2 de descanso. Vas a tu ritmo, cuando quieras. Lo que hiciste ${CICLO?"en la vuelta anterior":"en el reto"} queda guardado.</p>
+    <button class="btn ${pend.length&&!S.logs[28]?"ghost":""}" id="nuevavuelta">🔁 Empezar una nueva vuelta</button></div>
     <div class="card"><span class="tag">Y ahora</span><p class="small">Los juegos de <b>Mente</b> siguen todos los días en «Mis programas».</p></div>`;
   if(fin&&!S.diaElegido&&!S.logs[28]) DIA=28;
   if(!S.diaElegido) DIA=S.logs[hoyN]&&pend.length?pend[0]:hoyN;
   const sel=pend.length>1||(pend.length===1&&pend[0]!==hoyN)?`<div class="card"><span class="tag">Tus días</span><h2>${fin?"El reto terminó: completá lo que quieras":`Hoy toca el día ${hoyN}`}</h2>
-    <p class="small">${pend.filter(x=>x!==hoyN).length?`Tenés pendiente${pend.filter(x=>x!==hoyN).length>1?"s":""} ${pend.filter(x=>x!==hoyN).map(x=>"el día "+x).join(", ")}. `:""}Elegí qué hacer hoy: ponerte al día con el grupo, completar lo que quedó, o dejarlo pendiente y seguir. Cualquier opción vale: lo que cuenta es lo que elegís y sostenés hoy.</p>
+    <p class="small">${pend.filter(x=>x!==hoyN).length?`Tenés pendiente${pend.filter(x=>x!==hoyN).length>1?"s":""} ${pend.filter(x=>x!==hoyN).map(x=>"el día "+x).join(", ")}. `:""}Elegí qué hacer hoy: ${CICLO?"ponerte al día":"ponerte al día con el grupo"}, completar lo que quedó, o dejarlo pendiente y seguir. Cualquier opción vale: lo que cuenta es lo que elegís y sostenés hoy.</p>
     <div class="row">${pend.map(x=>`<button class="tbtn ${x===DIA?"run":""}" data-dia="${x}">Día ${x}${x===hoyN?(fin?" (test final)":" (hoy)"):""}</button>`).join("")}</div></div>`:"";
   const p=plan(DIA); const ya=S.logs[DIA];
   if(ya&&!S.draft) return sel+`${(S.nuevos||[]).map(l=>`<div class="nuevo-logro"><b>${l.i}</b>¡Logro desbloqueado! ${esc(l.t)}<br><span class="small" style="font-weight:500">${esc(l.d)}</span></div>`).join("")}<div class="done-banner">✓ Día ${DIA} registrado.${pend.length?"":" ¡Mañana seguimos!"}</div>${S.logs[28]?`<button class="btn" id="verdip">🎓 Ver mi diploma</button>`:""}
@@ -1668,8 +1678,8 @@ async function guardarDia(){
   if(T.start){d.dur=(T.prevDur||0)+(Date.now()-T.start)/1000;T.prevDur=0;T.start=0;clearInterval(T.iv)}
   S.busy=true;S.msg="";render();
   const antesL=calcLogros(S.logs).filter(x=>x.ok).map(x=>x.id);
-  const data={...d,prog:PROG.id,d:DIA,diaCalendario:HOY,atrasado:DIA<HOY,ts:serverTimestamp()};
-  try{await setDoc(doc(db,"usuarios",S.tel,"dias",PROG.id+"_"+DIA),data);clearLocal();S.logs[DIA]={...data};S.nuevos=calcLogros(S.logs).filter(x=>x.ok&&!antesL.includes(x.id));S.diaElegido=false;S.draft=null;S.busy=false;scrollTo({top:0});render()}
+  const data={...d,prog:progId(),d:DIA,diaCalendario:HOY,atrasado:DIA<HOY,ts:serverTimestamp()};
+  try{await setDoc(doc(db,"usuarios",S.tel,"dias",progId()+"_"+DIA),data);clearLocal();S.logs[DIA]={...data};S.nuevos=calcLogros(S.logs).filter(x=>x.ok&&!antesL.includes(x.id));S.diaElegido=false;S.draft=null;S.busy=false;scrollTo({top:0});render()}
   catch(e){S.busy=false;S.msg="No se pudo guardar. Revisá tu internet y tocá Guardar de nuevo (lo que cargaste sigue acá).";render()}
 }
 const avHTML=(u,cls="av")=>`<span class="${cls}">${u?.foto?`<img src="${u.foto}" alt="">`:esc(ini(u?.nombre||"?"))}</span>`;
@@ -1772,7 +1782,7 @@ async function cargarAdmin(){
   const A={hab:{},users:{}};
   h.forEach(x=>A.hab[x.id]=x.data());
   u.forEach(x=>A.users[x.id]={...x.data(),logs:{}});
-  dias.forEach(x=>{const v=x.data(),tel=x.ref.parent.parent.id; if(v.prog!==PROG.id) return; (A.users[tel]=A.users[tel]||{nombre:"(sin nombre)",logs:{}}).logs[v.d]=v});
+  dias.forEach(x=>{const v=x.data(),tel=x.ref.parent.parent.id; if(v.prog!==PROG.id){if((v.prog||"").startsWith(PROG.id+"-v")&&A.users[tel])A.users[tel].vueltaDias=(A.users[tel].vueltaDias||0)+1;return} (A.users[tel]=A.users[tel]||{nombre:"(sin nombre)",logs:{}}).logs[v.d]=v});
   A.bajas={};Object.keys(A.hab).forEach(t=>{if(A.hab[t].baja){A.bajas[t]={nombre:A.users[t]?.nombre||A.hab[t].nombre||"",dias:Object.keys(A.users[t]?.logs||{}).length};delete A.hab[t];delete A.users[t]}});
   A.cons=[];A.ideas=[];A.equipo=[];
   const [cs,ids,eq]=await Promise.all([getDocs(collectionGroup(db,"consultas")).catch(()=>null),getDocs(collection(db,"ideas")).catch(()=>null),S.profe?null:getDocs(collection(db,"equipo")).catch(()=>null)]);
@@ -1848,7 +1858,7 @@ function aResumen(){
 function aGente(){
   const U=Object.entries(S.A.users).sort((a,b)=>Object.keys(b[1].logs).length-Object.keys(a[1].logs).length);
   const noEntraron=Object.keys(S.A.hab).filter(t=>!S.A.users[t]);
-  return `<div class="card"><h2>${U.length} participantes</h2><div class="list">${U.map(([t,u])=>{const e=estado(u);return `<button class="person" data-u="${t}">${avHTML(u)}<span class="grow"><b>${esc(u.nombre)}</b><br><span class="small muted">${u.edad||"?"} años · ${Object.keys(u.logs).length} días${u.mente&&Object.keys(u.mente).length?` · 🧠 ${Object.keys(u.mente).length}`:""}</span></span><span class="chip ${e[0]}">${e[1]}</span></button>`}).join("")||"<p class='muted'>Todavía nadie entró.</p>"}</div></div>
+  return `<div class="card"><h2>${U.length} participantes</h2><div class="list">${U.map(([t,u])=>{const e=estado(u);return `<button class="person" data-u="${t}">${avHTML(u)}<span class="grow"><b>${esc(u.nombre)}</b><br><span class="small muted">${u.edad||"?"} años · ${Object.keys(u.logs).length} días${u.mente&&Object.keys(u.mente).length?` · 🧠 ${Object.keys(u.mente).length}`:""}${u.ciclo?` · 🔁 vuelta ${u.ciclo.n}: ${u.vueltaDias||0} días`:""}</span></span><span class="chip ${e[0]}">${e[1]}</span></button>`}).join("")||"<p class='muted'>Todavía nadie entró.</p>"}</div></div>
   ${S.profe?"":noEntraron.length?`<div class="card"><h3>Habilitados que todavía no entraron (${noEntraron.length})</h3><div class="list">${noEntraron.map(t=>`<div class="row"><span class="grow small">${(S.A.hab[t].nombre?esc(S.A.hab[t].nombre)+" · ":"")+verTel(t)}</span><button class="btn ghost small" data-baja="${t}">Dar de baja</button></div>`).join("")}</div></div>`:""}
   ${!S.profe&&Object.keys(S.A.bajas).length?`<div class="card"><h3>Dados de baja (${Object.keys(S.A.bajas).length})</h3><p class="small muted">No cuentan en las estadísticas ni pueden entrar. Lo que cargaron queda guardado por si vuelven.</p><div class="list">${Object.entries(S.A.bajas).map(([t,v])=>`<div class="row"><span class="grow small">${v.nombre?esc(v.nombre)+" · ":""}${verTel(t)}${v.dias?` · ${v.dias} días cargados`:""}</span><button class="btn ghost small" data-alta="${t}">Reactivar</button></div>`).join("")}</div></div>`:""}`;
 }
@@ -2000,6 +2010,10 @@ document.addEventListener("click",async e=>{
     S.busy=true;render();try{await setDoc(doc(db,"usuarios",S.tel),{opinion:o},{merge:true});S.perfil.opinion=o;S.op={...o};S.opOk=true}catch(e){alert("No se pudo guardar. Probá de nuevo.")}S.busy=false;return render()}
   if(b.id==="verdip"){S.diploma=true;scrollTo({top:0});return render()}
   if(b.id==="verpend"){S.verPend=true;scrollTo({top:0});return render()}
+  if(b.id==="nuevavuelta"){if(T.start)return;if(!confirm("¿Empezar una nueva vuelta de 28 días desde hoy? Lo que ya hiciste queda guardado."))return;
+    const c={n:(CICLO?.n||1)+1,inicio:hoyAR()};b.disabled=true;
+    try{await setDoc(doc(db,"usuarios",S.tel),{ciclo:c},{merge:true})}catch(e){b.disabled=false;alert("No se pudo guardar. Revisá tu internet y probá de nuevo.");return}
+    S.logsAnt=(S.logsAnt||0)+Object.keys(S.logs).length;CICLO=c;S.perfil.ciclo=c;HOY=diaDelReto(c.inicio);DIA=1;S.logs={};S.verPend=false;S.diaElegido=false;S.draft=null;S.nuevos=null;clearLocal();S.tab="hoy";scrollTo({top:0});return render()}
   if(b.id==="cerrardip"){S.diploma=false;return render()}
   if(b.id==="imprimirdip"){return window.print()}
   if(b.id==="cerrarimp"){S.imprimir=false;return render()}
